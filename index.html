@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CoachApp MVP</title>
+  <meta name="description" content="MVP sin backend para agendar sesiones de coaching y gestionar clientes. Guarda datos en el navegador (LocalStorage)." />
+  <style>
+    :root { --bg:#0f172a; --card:#111827; --muted:#94a3b8; --txt:#e5e7eb; --brand:#22c55e; --danger:#ef4444; }
+    *{box-sizing:border-box} body{margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial; background:linear-gradient(180deg,#0b1224,#0f172a); color:var(--txt)}
+    .wrap{max-width:960px; margin:32px auto; padding:0 16px}
+    header{display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px}
+    h1{font-size:28px; margin:0}
+    .badge{font-size:12px; color:#0b1224; background:#a7f3d0; padding:4px 8px; border-radius:999px; font-weight:700}
+    .card{background:rgba(17,24,39,.75); border:1px solid rgba(148,163,184,.15); backdrop-filter: blur(6px); border-radius:16px; padding:16px; box-shadow:0 10px 30px rgba(0,0,0,.25)}
+    .grid{display:grid; grid-template-columns:1.1fr .9fr; gap:16px}
+    @media (max-width: 880px){ .grid{grid-template-columns:1fr;}}
+    label{display:block; font-size:13px; color:var(--muted); margin:10px 0 6px}
+    input,textarea,select{width:100%; padding:12px; border-radius:12px; border:1px solid rgba(148,163,184,.25); background:#0b1224; color:var(--txt)}
+    textarea{min-height:84px; resize:vertical}
+    .row{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+    .actions{display:flex; gap:10px; margin-top:12px; flex-wrap:wrap}
+    button{border:0; border-radius:12px; padding:10px 14px; font-weight:700; cursor:pointer}
+    .primary{background:var(--brand); color:#052e16}
+    .ghost{background:transparent; color:var(--muted); border:1px dashed rgba(148,163,184,.35)}
+    .danger{background:var(--danger); color:#fff}
+    .list{margin-top:16px}
+    .item{display:grid; grid-template-columns:1fr auto; align-items:center; gap:12px; padding:12px; border-radius:12px; border:1px solid rgba(148,163,184,.18); background:rgba(15,23,42,.6); margin-bottom:10px}
+    .item h3{margin:0 0 6px; font-size:16px}
+    .item small{color:var(--muted)}
+    .chips{display:flex; gap:6px; flex-wrap:wrap; margin-top:6px}
+    .chip{font-size:11px; background:rgba(148,163,184,.15); color:#cbd5e1; padding:4px 8px; border-radius:999px}
+    .empty{color:var(--muted); text-align:center; padding:24px; border:1px dashed rgba(148,163,184,.25); border-radius:12px}
+    footer{text-align:center; color:var(--muted); font-size:12px; margin-top:24px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>CoachApp <span class="badge">MVP</span></h1>
+      <button id="exportBtn" class="ghost">Exportar datos (.json)</button>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <h2 style="margin:0 0 8px 0">Nuevo cliente / sesión</h2>
+        <form id="form">
+          <label>Nombre y Apellido</label>
+          <input id="nombre" placeholder="Ej: Ana Pérez" required />
+
+          <label>Email</label>
+          <input id="email" type="email" placeholder="ana@mail.com" required />
+
+          <div class="row">
+            <div>
+              <label>Objetivo principal</label>
+              <input id="objetivo" placeholder="Ej: mejorar comunicación" />
+            </div>
+            <div>
+              <label>Plan</label>
+              <select id="plan">
+                <option value="free">Free</option>
+                <option value="1:1">1:1</option>
+                <option value="premium">Premium</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="row">
+            <div>
+              <label>Próxima sesión</label>
+              <input id="fecha" type="datetime-local" />
+            </div>
+            <div>
+              <label>Estado</label>
+              <select id="estado">
+                <option value="pendiente">Pendiente</option>
+                <option value="confirmada">Confirmada</option>
+                <option value="realizada">Realizada</option>
+                <option value="cancelada">Cancelada</option>
+              </select>
+            </div>
+          </div>
+
+          <label>Notas</label>
+          <textarea id="notas" placeholder="Puntos a tratar, tareas, etc."></textarea>
+
+          <div class="actions">
+            <button class="primary" type="submit">Guardar</button>
+            <button class="ghost" id="clearForm" type="button">Limpiar</button>
+            <button class="danger" id="resetAll" type="button">Borrar todo</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2 style="margin:0 0 8px 0">Clientes & sesiones</h2>
+        <input id="search" placeholder="Buscar por nombre o email" />
+        <div id="list" class="list"></div>
+        <div id="empty" class="empty" style="display:none">Aún no hay registros. Crea el primero con el formulario →</div>
+      </section>
+    </div>
+
+    <footer>
+      Hecho con ❤️ como MVP sin backend (LocalStorage). Puedes desplegarlo en Vercel/Netlify/GitHub Pages.
+    </footer>
+  </div>
+
+  <script>
+    const KEY = 'coachapp_v1_records';
+    const read = () => JSON.parse(localStorage.getItem(KEY) || '[]');
+    const write = (data) => localStorage.setItem(KEY, JSON.stringify(data));
+
+    const $ = (sel) => document.querySelector(sel);
+    const byId = (id) => document.getElementById(id);
+    const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
+
+    const form = byId('form');
+    const listEl = byId('list');
+    const emptyEl = byId('empty');
+
+    function render(items){
+      listEl.innerHTML = '';
+      if(!items.length){ emptyEl.style.display='block'; return; }
+      emptyEl.style.display = 'none';
+      items.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'item';
+        div.innerHTML = `
+          <div>
+            <h3>${item.nombre} <small>• ${item.plan}</small></h3>
+            <small>${item.email}</small>
+            <div class="chips">
+              ${item.objetivo ? `<span class="chip">🎯 ${item.objetivo}</span>`: ''}
+              ${item.fecha ? `<span class="chip">🗓️ ${new Date(item.fecha).toLocaleString()}</span>`: ''}
+              <span class="chip">${badge(item.estado)}</span>
+            </div>
+            ${item.notas ? `<p style="margin:8px 0 0 0; color:#cbd5e1; font-size:13px">${escapeHtml(item.notas)}</p>`: ''}
+          </div>
+          <div style="display:flex; gap:8px; align-items:center">
+            <button class="ghost" data-edit="${item.id}">Editar</button>
+            <button class="danger" data-del="${item.id}">Eliminar</button>
+          </div>`;
+        listEl.appendChild(div);
+      });
+    }
+
+    function badge(estado){
+      const map = { pendiente:'⏳ Pendiente', confirmada:'✅ Confirmada', realizada:'✔️ Realizada', cancelada:'✖️ Cancelada' };
+      return map[estado] || estado;
+    }
+
+    function escapeHtml(str){
+      return str.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+    }
+
+    function resetForm(){ form.reset(); }
+
+    let data = read();
+    render(data);
+
+    form.addEventListener('submit', (e)=>{
+      e.preventDefault();
+      const item = {
+        id: form.dataset.editing || uid(),
+        nombre: byId('nombre').value.trim(),
+        email: byId('email').value.trim(),
+        objetivo: byId('objetivo').value.trim(),
+        plan: byId('plan').value,
+        fecha: byId('fecha').value,
+        estado: byId('estado').value,
+        notas: byId('notas').value.trim()
+      };
+      if(!item.nombre || !item.email){ alert('Nombre y email son obligatorios'); return; }
+
+      const exists = data.findIndex(x=>x.id===item.id);
+      if(exists>-1){ data[exists]=item; } else { data.unshift(item); }
+      write(data);
+      render(data);
+      form.removeAttribute('data-editing');
+      resetForm();
+    });
+
+    listEl.addEventListener('click', (e)=>{
+      const del = e.target.getAttribute('data-del');
+      const edit = e.target.getAttribute('data-edit');
+      if(del){
+        if(confirm('¿Eliminar este registro?')){
+          data = data.filter(x=>x.id!==del);
+          write(data); render(data);
+        }
+      }
+      if(edit){
+        const it = data.find(x=>x.id===edit);
+        if(!it) return;
+        form.dataset.editing = it.id;
+        byId('nombre').value = it.nombre;
+        byId('email').value = it.email;
+        byId('objetivo').value = it.objetivo || '';
+        byId('plan').value = it.plan || 'free';
+        byId('fecha').value = it.fecha || '';
+        byId('estado').value = it.estado || 'pendiente';
+        byId('notas').value = it.notas || '';
+        window.scrollTo({top:0, behavior:'smooth'});
+      }
+    });
+
+    byId('resetAll').addEventListener('click', ()=>{
+      if(confirm('¿Borrar TODOS los registros? Esta acción no se puede deshacer.')){
+        data = []; write(data); render(data); resetForm();
+      }
+    });
+
+    byId('clearForm').addEventListener('click', resetForm);
+
+    byId('search').addEventListener('input', (e)=>{
+      const q = e.target.value.toLowerCase();
+      const filtered = data.filter(it => (it.nombre+it.email).toLowerCase().includes(q));
+      render(filtered);
+    });
+
+    byId('exportBtn').addEventListener('click', ()=>{
+      const blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'coachapp_datos.json'; a.click();
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
